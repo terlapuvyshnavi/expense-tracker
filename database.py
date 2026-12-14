@@ -1,126 +1,885 @@
-"""Supabase database layer for Smart Expense Tracker.
+# ============================================================
+# DATABASE.PY
+# Smart Expense Tracker
+#
+# This file is responsible for communicating with
+# the SQLite database.
+#
+# It handles:
+#
+# 1. Creating the database
+# 2. Creating tables
+# 3. Adding expenses
+# 4. Getting expenses
+# 5. Adding budgets
+# 6. Getting budgets
+# 7. Adding savings goals
+# 8. Getting savings goals
+# 9. Getting all available months
+# ============================================================
 
-Every record is scoped to the authenticated Supabase user. Row Level Security
-policies in supabase_setup.sql provide the actual access-control boundary.
-"""
 
-import os
-import streamlit as st
-from supabase import create_client
+# ============================================================
+# IMPORT SQLITE3
+# ============================================================
+
+import sqlite3
+
+# sqlite3 is Python's built-in library for SQLite databases.
+#
+# We DO NOT need to install sqlite3 separately.
+#
+# SQLite allows us to store our application data
+# in a local database file.
 
 
-def get_supabase_client():
-    """Create a Supabase client using Streamlit secrets or environment vars."""
-    try:
-        url = st.secrets.get("SUPABASE_URL")
-        key = st.secrets.get("SUPABASE_ANON_KEY") or st.secrets.get("SUPABASE_KEY")
-    except Exception:
-        url = None
-        key = None
+# ============================================================
+# IMPORT PATH
+# ============================================================
 
-    url = url or os.getenv("SUPABASE_URL")
-    key = key or os.getenv("SUPABASE_ANON_KEY") or os.getenv("SUPABASE_KEY")
+from pathlib import Path
 
-    if not url or not key:
-        raise RuntimeError(
-            "Supabase is not configured. Add SUPABASE_URL and "
-            "SUPABASE_ANON_KEY to Streamlit Secrets."
+# Path is used to work with folders and file paths
+# in a safer and easier way.
+
+
+# ============================================================
+# DATABASE FOLDER
+# ============================================================
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_FOLDER = BASE_DIR / "data"
+
+# Our database will be stored inside the "data" folder.
+#
+# Project structure:
+#
+# expense_traker/
+# │
+# ├── app.py
+# ├── database.py
+# ├── analysis.py
+# │
+# └── data/
+#     └── expense_tracker.db
+
+
+# ============================================================
+# CREATE DATA FOLDER
+# ============================================================
+
+DATA_FOLDER.mkdir(
+    exist_ok=True
+)
+
+# mkdir() creates the folder if it does not exist.
+#
+# exist_ok=True means:
+#
+# If the folder already exists,
+# Python will NOT produce an error.
+
+
+# ============================================================
+# DATABASE FILE LOCATION
+# ============================================================
+
+DATABASE = DATA_FOLDER / "expense_tracker.db"
+
+# This creates the complete path:
+#
+# data/expense_tracker.db
+#
+# SQLite will store our data in this file.
+
+
+# ============================================================
+# GET DATABASE CONNECTION
+# ============================================================
+
+def get_connection():
+
+    # This function creates a connection
+    # to our SQLite database.
+
+    connection = sqlite3.connect(
+        DATABASE
+    )
+
+    # sqlite3.connect() opens the database.
+    #
+    # If the database file doesn't exist,
+    # SQLite automatically creates it.
+
+    return connection
+
+
+# ============================================================
+# INITIALIZE DATABASE
+# ============================================================
+
+def initialize_database():
+
+    # This function creates all required tables.
+    #
+    # We call this function when the Streamlit
+    # application starts.
+
+
+    # --------------------------------------------------------
+    # CREATE DATABASE CONNECTION
+    # --------------------------------------------------------
+
+    connection = get_connection()
+
+
+    # --------------------------------------------------------
+    # CREATE CURSOR
+    # --------------------------------------------------------
+
+    cursor = connection.cursor()
+
+    # Cursor allows us to execute SQL commands.
+
+
+    # ========================================================
+    # CREATE EXPENSES TABLE
+    # ========================================================
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS expenses (
+
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+            date TEXT NOT NULL,
+
+            category TEXT NOT NULL,
+
+            amount REAL NOT NULL,
+
+            description TEXT
+
         )
-    return create_client(url, key)
+    """)
+
+    # Explanation:
+    #
+    # expenses
+    #     → Name of the table.
+    #
+    # id
+    #     → Unique number for every expense.
+    #
+    # PRIMARY KEY
+    #     → Makes id unique.
+    #
+    # AUTOINCREMENT
+    #     → Automatically generates the next ID.
+    #
+    # date
+    #     → Stores the expense date.
+    #
+    # category
+    #     → Food, Travel, Shopping, etc.
+    #
+    # amount
+    #     → Amount spent.
+    #
+    # REAL
+    #     → Used for decimal numbers.
+    #
+    # description
+    #     → Optional information about the expense.
+    #
+    # NOT NULL
+    #     → The field cannot be empty.
 
 
-def initialize_database(client=None):
-    """Compatibility hook; create tables by running supabase_setup.sql once."""
-    return None
+    # ========================================================
+    # CREATE BUDGETS TABLE
+    # ========================================================
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS budgets (
+
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+            category TEXT NOT NULL,
+
+            amount REAL NOT NULL,
+
+            month TEXT NOT NULL
+
+        )
+    """)
+
+    # Example:
+    #
+    # id | category | amount | month
+    # --------------------------------
+    # 1  | Food     | 5000   | 2026-09
+    # 2  | Travel   | 3000   | 2026-09
+    #
+    # This allows us to create
+    # different budgets for different categories
+    # and different months.
 
 
-def _rows(response):
-    return response.data or []
+    # ========================================================
+    # CREATE SAVINGS GOALS TABLE
+    # ========================================================
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS savings_goals (
+
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+            target REAL NOT NULL,
+
+            month TEXT NOT NULL
+
+        )
+    """)
+
+    # Example:
+    #
+    # id | target | month
+    # --------------------
+    # 1  | 10000  | 2026-09
+    #
+    # This stores the amount the user wants
+    # to save for a particular month.
 
 
-def add_expense(client, user_id, date, category, amount, description):
-    client.table("expenses").insert({
-        "user_id": user_id,
-        "date": str(date),
-        "category": category,
-        "amount": float(amount),
-        "description": description or "",
-    }).execute()
+    # ========================================================
+    # SAVE DATABASE CHANGES
+    # ========================================================
+
+    connection.commit()
+
+    # commit() permanently saves the changes
+    # made to the database.
 
 
-def get_expenses(client, user_id):
-    rows = _rows(
-        client.table("expenses")
-        .select("id,date,category,amount,description")
-        .eq("user_id", user_id)
-        .order("date", desc=True)
-        .order("id", desc=True)
-        .execute()
+    # ========================================================
+    # CLOSE DATABASE CONNECTION
+    # ========================================================
+
+    connection.close()
+
+    # Closing the connection is important
+    # because it releases database resources.
+
+
+# ============================================================
+# ADD EXPENSE
+# ============================================================
+
+def add_expense(
+    date,
+    category,
+    amount,
+    description
+):
+
+    # This function adds a new expense
+    # into the expenses table.
+
+
+    # --------------------------------------------------------
+    # CREATE CONNECTION
+    # --------------------------------------------------------
+
+    connection = get_connection()
+
+
+    # --------------------------------------------------------
+    # CREATE CURSOR
+    # --------------------------------------------------------
+
+    cursor = connection.cursor()
+
+
+    # --------------------------------------------------------
+    # INSERT EXPENSE
+    # --------------------------------------------------------
+
+    cursor.execute(
+        """
+        INSERT INTO expenses
+        (date, category, amount, description)
+        VALUES (?, ?, ?, ?)
+        """,
+        (
+            date,
+            category,
+            amount,
+            description
+        )
     )
-    return [
-        (row["id"], row["date"], row["category"], row["amount"], row.get("description", ""))
-        for row in rows
-    ]
+
+    # ? placeholders are used instead of directly
+    # inserting Python variables into SQL.
+    #
+    # This is safer and helps prevent SQL injection.
 
 
-def add_budget(client, user_id, category, amount, month):
-    client.table("budgets").upsert(
-        {
-            "user_id": user_id,
-            "category": category,
-            "amount": float(amount),
-            "month": month,
-        },
-        on_conflict="user_id,category,month",
-    ).execute()
+    # --------------------------------------------------------
+    # SAVE CHANGES
+    # --------------------------------------------------------
+
+    connection.commit()
 
 
-def get_budgets(client, user_id, month):
-    rows = _rows(
-        client.table("budgets")
-        .select("id,category,amount,month")
-        .eq("user_id", user_id)
-        .eq("month", month)
-        .order("category")
-        .execute()
+    # --------------------------------------------------------
+    # CLOSE CONNECTION
+    # --------------------------------------------------------
+
+    connection.close()
+
+
+# ============================================================
+# GET EXPENSES
+# ============================================================
+
+def get_expenses():
+
+    # This function retrieves all expenses
+    # from the database.
+
+
+    # --------------------------------------------------------
+    # CREATE CONNECTION
+    # --------------------------------------------------------
+
+    connection = get_connection()
+
+
+    # --------------------------------------------------------
+    # CREATE CURSOR
+    # --------------------------------------------------------
+
+    cursor = connection.cursor()
+
+
+    # --------------------------------------------------------
+    # GET ALL EXPENSES
+    # --------------------------------------------------------
+
+    cursor.execute("""
+        SELECT
+            id,
+            date,
+            category,
+            amount,
+            description
+        FROM expenses
+        ORDER BY date DESC, id DESC
+    """)
+
+
+    # --------------------------------------------------------
+    # FETCH RESULTS
+    # --------------------------------------------------------
+
+    data = cursor.fetchall()
+
+    # fetchall() returns all rows
+    # returned by the SQL query.
+
+
+    # --------------------------------------------------------
+    # CLOSE CONNECTION
+    # --------------------------------------------------------
+
+    connection.close()
+
+
+    # --------------------------------------------------------
+    # RETURN DATA
+    # --------------------------------------------------------
+
+    return data
+
+
+# ============================================================
+# ADD BUDGET
+# ============================================================
+
+def add_budget(
+    category,
+    amount,
+    month
+):
+
+    # This function saves a monthly budget
+    # for a particular category.
+
+
+    # --------------------------------------------------------
+    # CREATE CONNECTION
+    # --------------------------------------------------------
+
+    connection = get_connection()
+
+
+    # --------------------------------------------------------
+    # CREATE CURSOR
+    # --------------------------------------------------------
+
+    cursor = connection.cursor()
+
+
+    # --------------------------------------------------------
+    # CHECK WHETHER BUDGET ALREADY EXISTS
+    # --------------------------------------------------------
+
+    cursor.execute(
+        """
+        SELECT id
+        FROM budgets
+        WHERE category = ?
+        AND month = ?
+        """,
+        (
+            category,
+            month
+        )
     )
-    return [(r["id"], r["category"], r["amount"], r["month"]) for r in rows]
+
+    existing_budget = cursor.fetchone()
+
+    # We check whether the user already has
+    # a budget for the same category and month.
+    #
+    # Example:
+    #
+    # Food + 2026-09
+    #
+    # If it already exists, we update it
+    # instead of creating duplicate budgets.
 
 
-def add_savings_goal(client, user_id, target, month):
-    client.table("savings_goals").upsert(
-        {"user_id": user_id, "target": float(target), "month": month},
-        on_conflict="user_id,month",
-    ).execute()
+    # ========================================================
+    # UPDATE EXISTING BUDGET
+    # ========================================================
+
+    if existing_budget:
+
+        cursor.execute(
+            """
+            UPDATE budgets
+            SET amount = ?
+            WHERE id = ?
+            """,
+            (
+                amount,
+                existing_budget[0]
+            )
+        )
 
 
-def get_savings_goal(client, user_id, month):
-    rows = _rows(
-        client.table("savings_goals")
-        .select("id,target,month")
-        .eq("user_id", user_id)
-        .eq("month", month)
-        .order("id", desc=True)
-        .limit(1)
-        .execute()
+    # ========================================================
+    # CREATE NEW BUDGET
+    # ========================================================
+
+    else:
+
+        cursor.execute(
+            """
+            INSERT INTO budgets
+            (category, amount, month)
+            VALUES (?, ?, ?)
+            """,
+            (
+                category,
+                amount,
+                month
+            )
+        )
+
+
+    # --------------------------------------------------------
+    # SAVE CHANGES
+    # --------------------------------------------------------
+
+    connection.commit()
+
+
+    # --------------------------------------------------------
+    # CLOSE CONNECTION
+    # --------------------------------------------------------
+
+    connection.close()
+
+
+# ============================================================
+# GET BUDGETS
+# ============================================================
+
+def get_budgets(month):
+
+    # This function retrieves all budgets
+    # for a particular month.
+
+
+    # --------------------------------------------------------
+    # CREATE CONNECTION
+    # --------------------------------------------------------
+
+    connection = get_connection()
+
+
+    # --------------------------------------------------------
+    # CREATE CURSOR
+    # --------------------------------------------------------
+
+    cursor = connection.cursor()
+
+
+    # --------------------------------------------------------
+    # GET BUDGETS
+    # --------------------------------------------------------
+
+    cursor.execute(
+        """
+        SELECT
+            id,
+            category,
+            amount,
+            month
+        FROM budgets
+        WHERE month = ?
+        ORDER BY category
+        """,
+        (month,)
     )
-    if not rows:
-        return None
-    row = rows[0]
-    return (row["id"], row["target"], row["month"])
 
 
-def get_all_months(client, user_id):
+    # --------------------------------------------------------
+    # FETCH RESULTS
+    # --------------------------------------------------------
+
+    data = cursor.fetchall()
+
+
+    # --------------------------------------------------------
+    # CLOSE CONNECTION
+    # --------------------------------------------------------
+
+    connection.close()
+
+
+    # --------------------------------------------------------
+    # RETURN RESULTS
+    # --------------------------------------------------------
+
+    return data
+
+
+# ============================================================
+# ADD SAVINGS GOAL
+# ============================================================
+
+def add_savings_goal(
+    target,
+    month
+):
+
+    # This function creates or updates
+    # the savings goal for a month.
+
+
+    # --------------------------------------------------------
+    # CREATE CONNECTION
+    # --------------------------------------------------------
+
+    connection = get_connection()
+
+
+    # --------------------------------------------------------
+    # CREATE CURSOR
+    # --------------------------------------------------------
+
+    cursor = connection.cursor()
+
+
+    # --------------------------------------------------------
+    # CHECK EXISTING SAVINGS GOAL
+    # --------------------------------------------------------
+
+    cursor.execute(
+        """
+        SELECT id
+        FROM savings_goals
+        WHERE month = ?
+        """,
+        (month,)
+    )
+
+    existing_goal = cursor.fetchone()
+
+
+    # ========================================================
+    # UPDATE EXISTING GOAL
+    # ========================================================
+
+    if existing_goal:
+
+        cursor.execute(
+            """
+            UPDATE savings_goals
+            SET target = ?
+            WHERE id = ?
+            """,
+            (
+                target,
+                existing_goal[0]
+            )
+        )
+
+
+    # ========================================================
+    # CREATE NEW GOAL
+    # ========================================================
+
+    else:
+
+        cursor.execute(
+            """
+            INSERT INTO savings_goals
+            (target, month)
+            VALUES (?, ?)
+            """,
+            (
+                target,
+                month
+            )
+        )
+
+
+    # --------------------------------------------------------
+    # SAVE CHANGES
+    # --------------------------------------------------------
+
+    connection.commit()
+
+
+    # --------------------------------------------------------
+    # CLOSE CONNECTION
+    # --------------------------------------------------------
+
+    connection.close()
+
+
+# ============================================================
+# GET SAVINGS GOAL
+# ============================================================
+
+def get_savings_goal(month):
+
+    # This function retrieves the savings goal
+    # for a particular month.
+
+
+    # --------------------------------------------------------
+    # CREATE CONNECTION
+    # --------------------------------------------------------
+
+    connection = get_connection()
+
+
+    # --------------------------------------------------------
+    # CREATE CURSOR
+    # --------------------------------------------------------
+
+    cursor = connection.cursor()
+
+
+    # --------------------------------------------------------
+    # GET SAVINGS GOAL
+    # --------------------------------------------------------
+
+    cursor.execute(
+        """
+        SELECT
+            id,
+            target,
+            month
+        FROM savings_goals
+        WHERE month = ?
+        ORDER BY id DESC
+        LIMIT 1
+        """,
+        (month,)
+    )
+
+
+    # --------------------------------------------------------
+    # GET RESULT
+    # --------------------------------------------------------
+
+    data = cursor.fetchone()
+
+
+    # --------------------------------------------------------
+    # CLOSE CONNECTION
+    # --------------------------------------------------------
+
+    connection.close()
+
+
+    # --------------------------------------------------------
+    # RETURN RESULT
+    # --------------------------------------------------------
+
+    return data
+
+
+# ============================================================
+# GET ALL MONTHS
+# ============================================================
+
+def get_all_months():
+
+    # This function collects all months
+    # available in:
+    #
+    # 1. Expenses
+    # 2. Budgets
+    # 3. Savings goals
+    #
+    # This gives our application one common
+    # month selector.
+
+
+    # --------------------------------------------------------
+    # CREATE CONNECTION
+    # --------------------------------------------------------
+
+    connection = get_connection()
+
+
+    # --------------------------------------------------------
+    # CREATE CURSOR
+    # --------------------------------------------------------
+
+    cursor = connection.cursor()
+
+
+    # ========================================================
+    # GET MONTHS FROM EXPENSES
+    # ========================================================
+
+    cursor.execute("""
+        SELECT DISTINCT
+            substr(date, 1, 7)
+        FROM expenses
+    """)
+
+    expense_months = cursor.fetchall()
+
+    # substr(date, 1, 7)
+    #
+    # Example:
+    #
+    # 2026-09-04
+    #
+    # becomes:
+    #
+    # 2026-09
+
+
+    # ========================================================
+    # GET MONTHS FROM BUDGETS
+    # ========================================================
+
+    cursor.execute("""
+        SELECT DISTINCT
+            month
+        FROM budgets
+    """)
+
+    budget_months = cursor.fetchall()
+
+
+    # ========================================================
+    # GET MONTHS FROM SAVINGS GOALS
+    # ========================================================
+
+    cursor.execute("""
+        SELECT DISTINCT
+            month
+        FROM savings_goals
+    """)
+
+    savings_months = cursor.fetchall()
+
+
+    # --------------------------------------------------------
+    # CLOSE DATABASE CONNECTION
+    # --------------------------------------------------------
+
+    connection.close()
+
+
+    # ========================================================
+    # CREATE SET
+    # ========================================================
+
     months = set()
-    for table in ("expenses", "budgets", "savings_goals"):
-        rows = _rows(
-            client.table(table)
-            .select("date" if table == "expenses" else "month")
-            .eq("user_id", user_id)
-            .execute()
-        )
-        for row in rows:
-            value = row.get("date") if table == "expenses" else row.get("month")
-            if value:
-                months.add(str(value)[:7])
-    return sorted(months, reverse=True)
+
+    # A set stores unique values.
+    #
+    # This prevents duplicate months.
+
+
+    # ========================================================
+    # ADD EXPENSE MONTHS
+    # ========================================================
+
+    for row in expense_months:
+
+        months.add(row[0])
+
+
+    # ========================================================
+    # ADD BUDGET MONTHS
+    # ========================================================
+
+    for row in budget_months:
+
+        months.add(row[0])
+
+
+    # ========================================================
+    # ADD SAVINGS MONTHS
+    # ========================================================
+
+    for row in savings_months:
+
+        months.add(row[0])
+
+
+    # ========================================================
+    # RETURN SORTED MONTHS
+    # ========================================================
+
+    return sorted(
+        months,
+        reverse=True
+    )
+
+    # reverse=True means newest month
+    # appears first.
+    #
+    # Example:
+    #
+    # 2026-09
+    # 2026-08
+    # 2026-07
+
+
+# ============================================================
+# END OF DATABASE.PY
+# ============================================================

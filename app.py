@@ -10,7 +10,7 @@
 #    ↓
 # database.py
 #    ↓
-# Supabase PostgreSQL (persistent cloud database)
+# SQLite Database
 #
 # app.py
 #    ↓
@@ -34,7 +34,6 @@ import plotly.express as px
 # ============================================================
 
 from database import (
-    get_supabase_client,
     initialize_database,
     add_expense,
     get_expenses,
@@ -72,89 +71,6 @@ st.set_page_config(
     layout="wide"
 )
 
-
-# ============================================================
-# SUPABASE AUTHENTICATION
-# ============================================================
-
-try:
-    supabase = get_supabase_client()
-except Exception as exc:
-    st.error("Cloud database setup is not complete.")
-    st.info("Follow the setup instructions in README.md and run supabase_setup.sql.")
-    st.code(str(exc))
-    st.stop()
-
-# Restore the signed-in user's Supabase session on each Streamlit rerun.
-if st.session_state.get("supabase_access_token") and st.session_state.get("supabase_refresh_token"):
-    try:
-        supabase.auth.set_session(
-            st.session_state["supabase_access_token"],
-            st.session_state["supabase_refresh_token"],
-        )
-    except Exception:
-        for key in ("supabase_access_token", "supabase_refresh_token", "supabase_user_id", "supabase_email"):
-            st.session_state.pop(key, None)
-
-if not st.session_state.get("supabase_user_id"):
-    st.title("💰 Smart Expense Tracker")
-    st.subheader("Sign in to your personal account")
-    login_tab, signup_tab = st.tabs(["Login", "Create account"])
-
-    with login_tab:
-        with st.form("login_form"):
-            login_email = st.text_input("Email", key="login_email")
-            login_password = st.text_input("Password", type="password", key="login_password")
-            login_submit = st.form_submit_button("Login", use_container_width=True)
-        if login_submit:
-            try:
-                auth = supabase.auth.sign_in_with_password({"email": login_email, "password": login_password})
-                if auth.session and auth.user:
-                    st.session_state["supabase_access_token"] = auth.session.access_token
-                    st.session_state["supabase_refresh_token"] = auth.session.refresh_token
-                    st.session_state["supabase_user_id"] = str(auth.user.id)
-                    st.session_state["supabase_email"] = auth.user.email or login_email
-                    st.rerun()
-                st.error("Login did not return a session. Check your email confirmation settings.")
-            except Exception as exc:
-                st.error(f"Login failed: {exc}")
-
-    with signup_tab:
-        with st.form("signup_form"):
-            signup_email = st.text_input("Email", key="signup_email")
-            signup_password = st.text_input("Password (at least 6 characters)", type="password", key="signup_password")
-            signup_confirm = st.text_input("Confirm password", type="password", key="signup_confirm")
-            signup_submit = st.form_submit_button("Create account", use_container_width=True)
-        if signup_submit:
-            if signup_password != signup_confirm:
-                st.error("Passwords do not match.")
-            elif len(signup_password) < 6:
-                st.error("Use a password with at least 6 characters.")
-            else:
-                try:
-                    auth = supabase.auth.sign_up({"email": signup_email, "password": signup_password})
-                    if auth.session and auth.user:
-                        st.session_state["supabase_access_token"] = auth.session.access_token
-                        st.session_state["supabase_refresh_token"] = auth.session.refresh_token
-                        st.session_state["supabase_user_id"] = str(auth.user.id)
-                        st.session_state["supabase_email"] = auth.user.email or signup_email
-                        st.rerun()
-                    st.success("Account created. Check your email to confirm it, then log in.")
-                except Exception as exc:
-                    st.error(f"Account creation failed: {exc}")
-    st.caption("Your expenses, budgets, and savings goals are private to your account.")
-    st.stop()
-
-user_id = st.session_state["supabase_user_id"]
-st.sidebar.caption(f"Signed in as {st.session_state.get('supabase_email', '')}")
-if st.sidebar.button("Log out"):
-    try:
-        supabase.auth.sign_out()
-    finally:
-        for key in ("supabase_access_token", "supabase_refresh_token", "supabase_user_id", "supabase_email"):
-            st.session_state.pop(key, None)
-        st.rerun()
-
 # page_title
 #     → Name displayed in the browser tab.
 #
@@ -169,10 +85,10 @@ if st.sidebar.button("Log out"):
 # INITIALIZE DATABASE
 # ============================================================
 
-initialize_database(supabase)
+initialize_database()
 
-# Cloud tables are created once by running supabase_setup.sql
-# in the Supabase SQL Editor.
+# This creates the SQLite database and required tables
+# if they don't already exist.
 
 
 # ============================================================
@@ -288,8 +204,6 @@ if st.sidebar.button("Add Expense"):
         # Save the expense into the database.
 
         add_expense(
-            supabase,
-            user_id,
             str(expense_date),
             category,
             amount,
@@ -388,8 +302,6 @@ if st.sidebar.button("Save Budget"):
     if budget_amount > 0:
 
         add_budget(
-            supabase,
-            user_id,
             budget_category,
             budget_amount,
             budget_month_string
@@ -453,8 +365,6 @@ if st.sidebar.button("Save Savings Goal"):
     if savings_target > 0:
 
         add_savings_goal(
-            supabase,
-            user_id,
             savings_target,
             savings_month_string
         )
@@ -476,7 +386,7 @@ if st.sidebar.button("Save Savings Goal"):
 # GET ALL EXPENSES
 # ============================================================
 
-data = get_expenses(supabase, user_id)
+data = get_expenses()
 
 # get_expenses()
 # retrieves all expense records
@@ -525,7 +435,7 @@ st.subheader("📅 Select Month")
 # - Budgets
 # - Savings Goals
 
-months = get_all_months(supabase, user_id)
+months = get_all_months()
 
 
 # ------------------------------------------------------------
@@ -775,8 +685,6 @@ st.subheader("💰 Budget Overview")
 if selected_month != "No data":
 
     budget_data = get_budgets(
-        supabase,
-        user_id,
         selected_month
     )
 
@@ -887,8 +795,6 @@ st.subheader("🎯 Savings Goal")
 if selected_month != "No data":
 
     savings_goal = get_savings_goal(
-        supabase,
-        user_id,
         selected_month
     )
 
