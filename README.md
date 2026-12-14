@@ -1,66 +1,55 @@
 # Smart Expense Tracker
 
-A Python + Streamlit personal finance dashboard for tracking expenses, monthly budgets, savings goals, spending patterns, charts, and rule-based recommendations.
+A Python + Streamlit personal-finance app for tracking expenses, monthly budgets, savings goals, spending patterns, charts, and recommendations.
 
-## Technology
+## Stack
+- Python + Streamlit
+- Pandas + Plotly
+- Supabase Auth + PostgreSQL (persistent cloud database)
 
-- Python
-- Streamlit
-- SQLite
-- Pandas
-- Plotly
+## 1. Create the Supabase database
+1. Create a project at https://supabase.com/.
+2. Open **SQL Editor** in the Supabase dashboard.
+3. Open `supabase_setup.sql` from this repository, copy all its SQL, paste it into SQL Editor, and click **Run**.
+4. In **Project Settings → API**, copy the Project URL and the publishable/anon key. Never use the `service_role` key in this app.
 
-## Run locally
+## 2. Configure secrets
+For local development, create `.streamlit/secrets.toml` (copy `secrets.toml.example`) and fill in:
 
-1. Install Python 3.10 or newer.
-2. Open a terminal in this project folder.
-3. Create and activate a virtual environment (recommended):
-
-   ```bash
-   python -m venv .venv
-   # Windows PowerShell:
-   .venv\\Scripts\\Activate.ps1
-   # macOS / Linux:
-   source .venv/bin/activate
-   ```
-
-4. Install dependencies:
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-5. Start the app:
-
-   ```bash
-   streamlit run app.py
-   ```
-
-## Deploy from GitHub with Streamlit Community Cloud
-
-**Important:** This is a Python/Streamlit application. GitHub Pages only hosts static files (such as HTML, CSS and JavaScript), so GitHub Pages cannot run this app. Keep the source code in GitHub and use Streamlit Community Cloud to run it and provide a public URL.
-
-1. Push this project folder's contents to a GitHub repository.
-2. Open https://share.streamlit.io/ and sign in with GitHub.
-3. Choose **Create app** / **Deploy an app**.
-4. Select your repository, branch (`main`), and main file path (`app.py`).
-5. Select **Deploy** and wait for the build to finish.
-6. Streamlit Community Cloud will provide a public `*.streamlit.app` URL.
-
-## Data storage note
-
-The app uses a local SQLite database. On hosted environments, local files may not be durable across restarts, rebuilds, or app replacement. This starter deployment does not configure a persistent cloud database. For reliable long-term user data, connect a managed database before treating the hosted app as a production finance service.
-
-## Project structure
-
-```text
-Smart-Expense-Tracker/
-├── app.py
-├── analysis.py
-├── database.py
-├── requirements.txt
-├── README.md
-├── .gitignore
-└── .streamlit/
-    └── config.toml
+```toml
+SUPABASE_URL = "https://YOUR_PROJECT_ID.supabase.co"
+SUPABASE_ANON_KEY = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY"
 ```
+
+Do not commit `secrets.toml` or publish your keys. `.gitignore` excludes it.
+
+## 3. Run locally
+```bash
+python -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Create an account in the app, confirm your email if Supabase email confirmation is enabled, then log in. Each user's expenses, budgets, and savings goals are isolated using Supabase Row Level Security.
+
+## 4. Deploy from GitHub
+1. Push the project files to a GitHub repository (repository root should contain `app.py`).
+2. Open https://share.streamlit.io/ and sign in with GitHub.
+3. Create an app and select your repository, `main` branch, and `app.py` as the main file.
+4. Before or after the first deploy, open the app's **Settings → Secrets** and add the same two values:
+
+```toml
+SUPABASE_URL = "https://YOUR_PROJECT_ID.supabase.co"
+SUPABASE_ANON_KEY = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY"
+```
+
+5. Deploy. Streamlit will provide a public `*.streamlit.app` URL. Add that URL to your GitHub repository's **About → Website** field and README.
+
+## Data and access notes
+- Expense records are stored in Supabase PostgreSQL, not the Streamlit server's local filesystem.
+- Supabase Row Level Security ensures signed-in users can read and change only their own rows.
+- Streamlit Community Cloud apps sleep after 12 hours without traffic; a visitor can wake the app. Sleeping does not delete database records.
+- Free-tier quotas and provider terms can change. Check your Supabase and Streamlit dashboards for current limits.
+- This project is a learning/demo application, not a substitute for a professionally audited financial service.

@@ -1,28 +1,14 @@
-# Python
 __pycache__/
 *.py[cod]
-*.pyo
-.Python
 .venv/
 venv/
 env/
-
-# Secrets and local configuration
 .env
 .streamlit/secrets.toml
-
-# Local database files (runtime data)
 *.db
 *.sqlite
 *.sqlite3
-
-# Generated files
-*.png
-*.jpg
-*.jpeg
-
-# Editors / OS
-.vscode/
-.idea/
 .DS_Store
 Thumbs.db
+.vscode/
+.idea/
